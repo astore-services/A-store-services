@@ -1,0 +1,374 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A-Store Services</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080f1e;color:white;font-family:Arial,sans-serif}
+button,input{font:inherit}
+button{cursor:pointer}
+header{padding:18px 5%;background:#0d1c32;display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:23px;font-weight:900;color:#39baff}
+.container{max-width:850px;margin:auto;padding:25px 5%}
+.panel{background:#11233c;border:1px solid #294766;border-radius:14px;padding:24px}
+h1,h2{margin-top:0}
+.muted{color:#a9bdd3;font-size:14px}
+input{width:100%;padding:14px;margin:8px 0 15px;background:#081629;color:white;border:1px solid #34506d;border-radius:8px}
+button.primary{background:#168ce8;color:white;border:0;border-radius:8px;padding:13px;width:100%;font-weight:bold}
+button.secondary{background:#19334f;color:white;border:1px solid #365879;border-radius:8px;padding:12px}
+a{color:#54baff}
+.hidden{display:none!important}
+.tabs{display:flex;gap:10px;margin-bottom:20px}
+.tabs button{flex:1}
+.categories,.products{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:13px}
+.category,.product{background:#11243d;border:1px solid #294766;padding:18px;border-radius:12px}
+.category{text-align:center;cursor:pointer}
+.category .emoji{font-size:30px}
+.category:hover,.product:hover{border-color:#39baff}
+.product p{font-size:13px;color:#a9bdd3}
+.price{color:#55bfff;font-weight:bold}
+.product button{margin-top:12px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:20px}
+.cartitem{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #294766;padding:12px 0;gap:10px}
+footer{text-align:center;color:#91a8c1;padding:25px}
+</style>
+</head>
+<body>
+
+<header>
+<div class="logo">A-STORE SERVICES</div>
+<button class="secondary hidden" id="logout">Log out</button>
+</header>
+
+<!-- LOGIN -->
+<main id="auth" class="container">
+<div class="panel">
+<h1>Welcome to A-Store</h1>
+<p class="muted">Your digital store. Sign in or create your account.</p>
+
+<div class="tabs">
+<button class="secondary" id="loginTab">Login</button>
+<button class="secondary" id="registerTab">Create account</button>
+</div>
+
+<div id="authForm">
+<label>Email or phone number</label>
+<input id="identity" placeholder="Email or +961..." required>
+<label>Password</label>
+<input id="password" type="password" placeholder="Your password" required>
+<button class="primary" id="authButton">Login</button>
+<p class="muted" id="authMessage"></p>
+</div>
+
+<div id="registerForm" class="hidden">
+<label>Full name</label>
+<input id="fullName" placeholder="Your name">
+<div class="tabs">
+<button class="secondary" id="emailMode">Email</button>
+<button class="secondary" id="phoneMode">Phone</button>
+</div>
+<label id="registerLabel">Email address</label>
+<input id="registerIdentity" placeholder="Enter your email">
+<label>Password</label>
+<input id="registerPassword" type="password" placeholder="At least 8 characters">
+<button class="primary" id="registerButton">Create account</button>
+<p class="muted" id="registerMessage"></p>
+</div>
+
+<div id="otpForm" class="hidden">
+<h2>Verify your phone</h2>
+<p class="muted">Enter the SMS verification code.</p>
+<input id="otpCode" placeholder="Verification code">
+<button class="primary" id="verifyButton">Verify phone</button>
+<p id="otpMessage" class="muted"></p>
+</div>
+</div>
+</main>
+
+<!-- STORE -->
+<main id="store" class="container hidden">
+<div class="top">
+<div>
+<h1>Welcome to A-Store!</h1>
+<p class="muted" id="customer"></p>
+</div>
+<button class="secondary" id="cartButton">🛒 Cart (<span id="cartCount">0</span>)</button>
+</div>
+
+<h2>Explore Categories</h2>
+<div class="categories">
+<div class="category" data-category="Accounts"><div class="emoji">👤</div><b>Accounts</b></div>
+<div class="category" data-category="Gaming"><div class="emoji">🎮</div><b>Gaming</b></div>
+<div class="category" data-category="Social Boost"><div class="emoji">📱</div><b>Social Boost</b></div>
+<div class="category" data-category="Gift Cards"><div class="emoji">🎁</div><b>Gift Cards</b></div>
+<div class="category" data-category="Top-Ups"><div class="emoji">💳</div><b>Top-Ups</b></div>
+</div>
+
+<section id="productsSection">
+<div class="top">
+<h2 id="categoryTitle">All Products</h2>
+<button class="secondary" id="allProducts">Show all</button>
+</div>
+<input id="search" placeholder="Search products...">
+<div class="products" id="products"></div>
+</section>
+
+<section id="cartSection" class="hidden">
+<h2>Your Shopping Cart</h2>
+<div class="panel">
+<div id="cartItems"></div>
+<p id="cartTotal" class="price"></p>
+<p class="muted">Product prices will be added later.</p>
+</div>
+</section>
+
+</main>
+
+<footer>© 2026 A-Store Services</footer>
+
+<script>
+/* ADD YOUR SUPABASE DETAILS HERE */
+ const SUPABASE_URL = "YOUR_SUPABASE_PROJECT_URL";
+const SUPABASE_KEY = "sb_publishable_2FuKrlor8SliBAQvdDip1A_gQUC7LMz";
+
+const configured =
+!SUPABASE_URL.startsWith("YOUR_") &&
+!SUPABASE_KEY.startsWith("YOUR_");
+
+const db = configured
+? window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY)
+: null;
+
+let mode="login";
+let registerMode="email";
+let pendingPhone="";
+let cart=[];
+
+const catalog=[
+["Netflix","Accounts"],["Spotify","Accounts"],["Shahid","Accounts"],
+["TikTok Account","Accounts"],["Fortnite","Gaming"],
+["PUBG","Gaming"],["Clash of Clans","Gaming"],["FC 27","Gaming"],
+["TikTok Followers","Social Boost"],["TikTok Likes","Social Boost"],
+["TikTok Views","Social Boost"],["TikTok Shares","Social Boost"],
+["TikTok Saves","Social Boost"],
+["Instagram Followers","Social Boost"],["Instagram Likes","Social Boost"],
+["Instagram Views","Social Boost"],["Instagram Shares","Social Boost"],
+["Instagram Saves","Social Boost"],
+["YouTube Subscribers","Social Boost"],["YouTube Likes","Social Boost"],
+["YouTube Views","Social Boost"],["YouTube Shares","Social Boost"],
+["Facebook Followers","Social Boost"],["Facebook Likes","Social Boost"],
+["Facebook Views","Social Boost"],["Facebook Shares","Social Boost"],
+["PlayStation Gift Cards","Gift Cards"],["Gaming Gift Cards","Gift Cards"],
+["Alfa Top-Ups","Top-Ups"]
+];
+
+function message(id,text){document.getElementById(id).textContent=text;}
+
+function showAuth(){
+document.getElementById("auth").classList.remove("hidden");
+document.getElementById("store").classList.add("hidden");
+document.getElementById("logout").classList.add("hidden");
+}
+
+function showStore(user){
+document.getElementById("auth").classList.add("hidden");
+document.getElementById("store").classList.remove("hidden");
+document.getElementById("logout").classList.remove("hidden");
+document.getElementById("customer").textContent=
+user.email || user.phone || "Customer";
+renderProducts();
+}
+
+function switchMode(value){
+mode=value;
+document.getElementById("authForm").classList.toggle("hidden",value!=="login");
+document.getElementById("registerForm").classList.toggle("hidden",value!=="register");
+document.getElementById("otpForm").classList.add("hidden");
+}
+
+document.getElementById("loginTab").onclick=()=>switchMode("login");
+document.getElementById("registerTab").onclick=()=>switchMode("register");
+
+document.getElementById("emailMode").onclick=()=>{
+registerMode="email";
+document.getElementById("registerLabel").textContent="Email address";
+document.getElementById("registerIdentity").placeholder="Enter your email";
+};
+document.getElementById("phoneMode").onclick=()=>{
+registerMode="phone";
+document.getElementById("registerLabel").textContent="Phone number (include country code)";
+document.getElementById("registerIdentity").placeholder="+961...";
+};
+
+document.getElementById("authButton").onclick=async()=>{
+if(!db)return alert("Please configure your Supabase URL and key first.");
+
+const identity=document.getElementById("identity").value.trim();
+const password=document.getElementById("password").value;
+
+if(!identity || !password)return message("authMessage","Enter your login details.");
+
+const isPhone=identity.startsWith("+");
+const credentials=isPhone
+?{phone:identity,password}
+:{email:identity,password};
+
+const {data,error}=await db.auth.signInWithPassword(credentials);
+
+if(error)return message("authMessage",error.message);
+showStore(data.user);
+};
+
+document.getElementById("registerButton").onclick=async()=>{
+if(!db)return alert("Please configure your Supabase URL and key first.");
+
+const name=document.getElementById("fullName").value.trim();
+const identity=document.getElementById("registerIdentity").value.trim();
+const password=document.getElementById("registerPassword").value;
+
+if(!name || !identity || password.length<8)
+return message("registerMessage","Enter your name, details and a password of at least 8 characters.");
+
+let credentials={
+password,
+options:{data:{full_name:name}}
+};
+
+if(registerMode==="phone"){
+if(!identity.startsWith("+"))
+return message("registerMessage","Enter your phone with country code, e.g. +961...");
+credentials.phone=identity;
+}else{
+credentials.email=identity;
+}
+
+const {data,error}=await db.auth.signUp(credentials);
+
+if(error)return message("registerMessage",error.message);
+
+if(registerMode==="phone" && !data.session){
+pendingPhone=identity;
+document.getElementById("registerForm").classList.add("hidden");
+document.getElementById("otpForm").classList.remove("hidden");
+message("otpMessage","Check your phone for the verification code.");
+}else if(data.session){
+showStore(data.user);
+}else{
+message("registerMessage","Check your email for the confirmation link before logging in.");
+}
+};
+
+document.getElementById("verifyButton").onclick=async()=>{
+const token=document.getElementById("otpCode").value.trim();
+if(!token)return message("otpMessage","Enter the verification code.");
+
+const {data,error}=await db.auth.verifyOtp({
+phone:pendingPhone,
+token,
+type:"sms"
+});
+
+if(error)return message("otpMessage",error.message);
+showStore(data.user);
+};
+
+document.getElementById("logout").onclick=async()=>{
+await db.auth.signOut();
+showAuth();
+};
+
+function renderProducts(category=null,search=""){
+const list=document.getElementById("products");
+list.innerHTML="";
+let results=catalog.filter(item=>
+(!category || item[1]===category) &&
+item[0].toLowerCase().includes(search.toLowerCase())
+);
+
+results.forEach(item=>{
+const card=document.createElement("div");
+card.className="product";
+card.innerHTML=`
+<span class="price">${item[1]}</span>
+<h3>${item[0]}</h3>
+<p>Price coming soon</p>
+<button class="primary">Add to Cart</button>`;
+card.querySelector("button").onclick=()=>addCart(item[0]);
+list.appendChild(card);
+});
+
+document.getElementById("categoryTitle").textContent=category||"All Products";
+}
+
+document.querySelectorAll(".category").forEach(card=>{
+card.onclick=()=>{
+document.getElementById("cartSection").classList.add("hidden");
+document.getElementById("productsSection").classList.remove("hidden");
+document.getElementById("search").value="";
+renderProducts(card.dataset.category);
+};
+});
+
+document.getElementById("allProducts").onclick=()=>{
+document.getElementById("search").value="";
+renderProducts();
+};
+
+document.getElementById("search").oninput=e=>
+renderProducts(null,e.target.value);
+
+function addCart(name){
+const item=cart.find(x=>x.name===name);
+if(item)item.qty++;
+else cart.push({name,qty:1});
+updateCart();
+alert(name+" added to cart!");
+}
+
+function updateCart(){
+document.getElementById("cartCount").textContent=
+cart.reduce((sum,x)=>sum+x.qty,0);
+
+const list=document.getElementById("cartItems");
+list.innerHTML="";
+
+cart.forEach(item=>{
+const row=document.createElement("div");
+row.className="cartitem";
+const name=document.createElement("span");
+name.textContent=item.name+" × "+item.qty;
+const remove=document.createElement("button");
+remove.className="secondary";
+remove.textContent="Remove";
+remove.onclick=()=>{
+cart=cart.filter(x=>x.name!==item.name);
+updateCart();
+};
+row.append(name,remove);
+list.appendChild(row);
+});
+}
+
+document.getElementById("cartButton").onclick=()=>{
+document.getElementById("productsSection").classList.add("hidden");
+document.getElementById("cartSection").classList.remove("hidden");
+};
+
+if(db){
+db.auth.getSession().then(({data})=>{
+if(data.session)showStore(data.session.user);
+else showAuth();
+});
+db.auth.onAuthStateChange((event,session)=>{
+if(event==="SIGNED_OUT")showAuth();
+});
+}else{
+showAuth();
+}
+</script>
+</body>
+</html>
